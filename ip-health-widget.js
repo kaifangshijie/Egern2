@@ -1,11 +1,11 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v16
+// IP 健康小组件 · Egern 通用脚本 (generic) v17
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
-// v16 (2026-12-10 中午): ① 中号边框取消 — widget 底色改透明 (#00000000),
-// 不再是一张深灰卡片, 直接贴桌面壁纸; ② 下面 6 项风险检测的结果全都加上
-// 昨晚大号的椭圆形绿/黄/红 (AI/流媒体名字椭圆那套颜色): 绿/黄/红/灰四档,
-// 橙 #FF6B00 (IPPure 高危 / Net.Coffee 高危) 并到黄椭圆 (昨晚只有绿黄红三色)。
-// 排序没动, 还是 IPPure/ipapi/IP2Location | HProxy/ipregistry/Net.Coffee。
+// v17 (2026-12-10 中午): ① 上面“美国 · IP · AS”装进一个大的椭圆形方框
+// (灰底圆角卡片, 圆角 14, 里面是地点行 + IP/信息行); ② 右边“机房”徽章也改
+// 成椭圆 pill (和下面风险结果一样的椭圆配色, 不再是实色底白字); ③ 下面
+// 本地/节点 IPv4/IPv6 四行都加上椭圆形框 (灰底椭圆 pill, 图标 + IP)。
+// 排序没动。v16 的透明底 + 风险结果椭圆 pill 保留。
 // 数据来源 (不走 ipx 报告接口):
 //   主数据: IPPure https://my.ippure.com/v1/info (走代理一次拿到
 //           节点 IP + 国家/城市 + ASN/运营商 + 原生住宅/商业机房 + fraudScore)
@@ -260,6 +260,10 @@ export default async function (ctx) {
     if (color === GRAY) return { bg: { light: '#E5E5EA', dark: '#3A3A40' }, fg: { light: '#666666', dark: '#AAAAAA' } };
     return { bg: { light: '#FEF3C7', dark: '#4A3A1E' }, fg: { light: '#B45309', dark: '#FF9500' } };
   }
+  // 大椭圆方框底色 (v17 顶部卡片) 和 IP 椭圆 pill 底色 (v17 下面四行):
+  // 都是中性灰, 在透明 widget 底上看得见; 里面文字仍用默认黑/白
+  const TOPBOX_BG = { light: '#F2F2F7', dark: '#1C1C1E' };
+  const IPPILL_BG = { light: '#E5E5EA', dark: '#2C2C2E' };
   // 一行风险检测: 盾牌图标 + 名字 …… 结果(椭圆 pill, v16 改: 原来是纯色文字)
   function riskRow(r) {
     const o = ovalColors(r.color);
@@ -416,7 +420,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v16', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v17', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -460,39 +464,50 @@ export default async function (ctx) {
     return best;
   }
   const worst = worstRisk(risk);
+  // 右上角徽章 (v17 改: 和下面风险结果一样用椭圆配色, 不再是实色底白字)
+  const worstOval = ovalColors(worst.color);
   const riskPill = {
     type: 'stack', direction: 'row', alignItems: 'center',
-    backgroundColor: worst.color, borderRadius: 'auto', padding: [1, 5],
-    children: [txt(worst.text, 11, 'bold', '#FFFFFF')],
+    backgroundColor: worstOval.bg, borderRadius: 'auto', padding: [2, 7],
+    children: [txt(worst.text, 11, 'bold', worstOval.fg)],
   };
-  // IP 地址行 (v7 改: 末尾加 spacer, 让行撑满列宽、图标和 IP 贴左对齐。
-  // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
-  // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
+  // IP 地址行 (v17 改: 每行包一个灰底椭圆 pill, 图标 + IP; 不再用末尾 spacer
+  // 撑满列宽, pill 按内容宽, 列里贴左。v7 的 spacer 是为了解决没 pill 时行被居中,
+  // 现在 pill 本身就是内容, 列 alignItems start 会贴左。)
   function ipRow(v, isV6, emptyText) {
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
+      backgroundColor: IPPILL_BG, borderRadius: 'auto', padding: [2, 7],
       children: [
         { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: ICON_BLUE, width: 10, height: 10 },
         txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 }),
-        spacer(),
       ],
     };
   }
+  // 上面“美国 · IP · AS”装进一个大的椭圆形方框 (v17): 地点行 + IP/信息行
+  // (含右边机房徽章) 一起包进灰底圆角卡片, 圆角 14
+  const topBox = {
+    type: 'stack', direction: 'column', alignItems: 'stretch', gap: 2,
+    backgroundColor: TOPBOX_BG, borderRadius: 14, padding: [6, 10],
+    children: [
+      placeRow,
+      {
+        type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
+        children: [
+          // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
+          // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
+          // 和 v7 修 ipRow 一个道理)
+          Object.assign(col([
+            row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
+            row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
+          ], 1), { flex: 1 }),
+          row([spacer(), riskPill]),
+        ],
+      },
+    ],
+  };
   const mediumKids = [
-    placeRow,
-    {
-      type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
-      children: [
-        // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
-        // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
-        // 和 v7 修 ipRow 一个道理)
-        Object.assign(col([
-          row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
-          row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
-        ], 1), { flex: 1 }),
-        row([spacer(), riskPill]),
-      ],
-    },
+    topBox,
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
