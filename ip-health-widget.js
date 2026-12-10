@@ -1,12 +1,9 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v18
+// IP 健康小组件 · Egern 通用脚本 (generic) v20
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
-// v18 (2026-12-10 中午): v17 传上去后获取不到了 — 查了, GitHub 上 v17 文件
-// 在、语法没问题, 所以是 v17 的大框结构把 Egern 画坏了 (和大号 v61 的外框
-// 包法一样: 内容包进一层带底色的 stack, Egern 没画出来)。
-// v18 撤掉 v17 的大框, 顶部回到 v16 的结构 (地点行 + IP/信息行直接放,
-// 不包卡片)。保留: 透明底、风险结果椭圆 pill、IP 四行椭圆 pill、右边机房
-// 徽章椭圆 pill。如果 v18 还是获取不到, 就回 v15 (最后确认能跑的版本)。
+// v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
+// 10pt 固定 spacer (row gap 改 0, 不然 gap 6 会再多出 6pt)。其他不动, 还是 v19 的内容
+// (透明底、风险结果椭圆 pill borderRadius 10)。
 // 数据来源 (不走 ipx 报告接口):
 //   主数据: IPPure https://my.ippure.com/v1/info (走代理一次拿到
 //           节点 IP + 国家/城市 + ASN/运营商 + 原生住宅/商业机房 + fraudScore)
@@ -261,10 +258,6 @@ export default async function (ctx) {
     if (color === GRAY) return { bg: { light: '#E5E5EA', dark: '#3A3A40' }, fg: { light: '#666666', dark: '#AAAAAA' } };
     return { bg: { light: '#FEF3C7', dark: '#4A3A1E' }, fg: { light: '#B45309', dark: '#FF9500' } };
   }
-  // 大椭圆方框底色 (v17 顶部卡片) 和 IP 椭圆 pill 底色 (v17 下面四行):
-  // 都是中性灰, 在透明 widget 底上看得见; 里面文字仍用默认黑/白
-  const TOPBOX_BG = { light: '#F2F2F7', dark: '#1C1C1E' };
-  const IPPILL_BG = { light: '#E5E5EA', dark: '#2C2C2E' };
   // 一行风险检测: 盾牌图标 + 名字 …… 结果(椭圆 pill, v16 改: 原来是纯色文字)
   function riskRow(r) {
     const o = ovalColors(r.color);
@@ -276,7 +269,7 @@ export default async function (ctx) {
         spacer(),
         {
           type: 'stack', direction: 'row', alignItems: 'center',
-          backgroundColor: o.bg, borderRadius: 'auto', padding: [1, 5],
+          backgroundColor: o.bg, borderRadius: 10, padding: [1, 5],
           children: [txt(r.text, 10, 'semibold', o.fg, { maxLines: 1, minScale: 0.7 })],
         },
       ],
@@ -421,7 +414,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v18', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v20', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -465,28 +458,24 @@ export default async function (ctx) {
     return best;
   }
   const worst = worstRisk(risk);
-  // 右上角徽章 (v17 改: 和下面风险结果一样用椭圆配色, 不再是实色底白字)
-  const worstOval = ovalColors(worst.color);
   const riskPill = {
     type: 'stack', direction: 'row', alignItems: 'center',
-    backgroundColor: worstOval.bg, borderRadius: 'auto', padding: [2, 7],
-    children: [txt(worst.text, 11, 'bold', worstOval.fg)],
+    backgroundColor: worst.color, borderRadius: 10, padding: [1, 5],
+    children: [txt(worst.text, 11, 'bold', '#FFFFFF')],
   };
-  // IP 地址行 (v17 改: 每行包一个灰底椭圆 pill, 图标 + IP; 不再用末尾 spacer
-  // 撑满列宽, pill 按内容宽, 列里贴左。v7 的 spacer 是为了解决没 pill 时行被居中,
-  // 现在 pill 本身就是内容, 列 alignItems start 会贴左。)
+  // IP 地址行 (v7 改: 末尾加 spacer, 让行撑满列宽、图标和 IP 贴左对齐。
+  // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
+  // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
   function ipRow(v, isV6, emptyText) {
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
-      backgroundColor: IPPILL_BG, borderRadius: 'auto', padding: [2, 7],
       children: [
         { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: ICON_BLUE, width: 10, height: 10 },
         txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 }),
+        spacer(),
       ],
     };
   }
-  // 上面“美国 · IP · AS”不包大框了 (v18: v17 的大框把 Egern 画坏了, 撤掉,
-  // 回到 v16 的结构: 地点行 + IP/信息行直接放)。右边机房徽章椭圆 pill 保留。
   const mediumKids = [
     placeRow,
     {
@@ -499,7 +488,7 @@ export default async function (ctx) {
           row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
           row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
         ], 1), { flex: 1 }),
-        row([spacer(), riskPill]),
+        row([spacer(), riskPill, spacer(10)], 0),
       ],
     },
     {
