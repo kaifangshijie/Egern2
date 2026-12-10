@@ -1,6 +1,11 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v15
+// IP 健康小组件 · Egern 通用脚本 (generic) v16
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
+// v16 (2026-12-10 中午): ① 中号边框取消 — widget 底色改透明 (#00000000),
+// 不再是一张深灰卡片, 直接贴桌面壁纸; ② 下面 6 项风险检测的结果全都加上
+// 昨晚大号的椭圆形绿/黄/红 (AI/流媒体名字椭圆那套颜色): 绿/黄/红/灰四档,
+// 橙 #FF6B00 (IPPure 高危 / Net.Coffee 高危) 并到黄椭圆 (昨晚只有绿黄红三色)。
+// 排序没动, 还是 IPPure/ipapi/IP2Location | HProxy/ipregistry/Net.Coffee。
 // 数据来源 (不走 ipx 报告接口):
 //   主数据: IPPure https://my.ippure.com/v1/info (走代理一次拿到
 //           节点 IP + 国家/城市 + ASN/运营商 + 原生住宅/商业机房 + fraudScore)
@@ -243,15 +248,32 @@ export default async function (ctx) {
     if (color === GRAY) return 'shield.fill';
     return 'exclamationmark.shield.fill';
   }
-  // 一行风险检测: 盾牌图标 + 名字 …… 结果 (结果靠右)
+  // 椭圆结果 pill (v16): 照昨晚大号 AI/流媒体名字椭圆的绿/黄/红三色。
+  // 绿: 浅底 #D9F2E3/字 #1E7A34, 深底 #234A2E/字 #34C759
+  // 黄: 浅底 #FEF3C7/字 #B45309, 深底 #4A3A1E/字 #FF9500
+  // 红: 浅底 #FADBD8/字 #C62828, 深底 #4A2320/字 #FF3B30
+  // 灰(未检测): 浅底 #E5E5EA/字 #666666, 深底 #3A3A40/字 #AAAAAA
+  // 橙 #FF6B00 (IPPure 高危 / Net.Coffee 高危) 并到黄椭圆 (昨晚只有绿黄红三色)
+  function ovalColors(color) {
+    if (color === GREEN) return { bg: { light: '#D9F2E3', dark: '#234A2E' }, fg: { light: '#1E7A34', dark: '#34C759' } };
+    if (color === RED) return { bg: { light: '#FADBD8', dark: '#4A2320' }, fg: { light: '#C62828', dark: '#FF3B30' } };
+    if (color === GRAY) return { bg: { light: '#E5E5EA', dark: '#3A3A40' }, fg: { light: '#666666', dark: '#AAAAAA' } };
+    return { bg: { light: '#FEF3C7', dark: '#4A3A1E' }, fg: { light: '#B45309', dark: '#FF9500' } };
+  }
+  // 一行风险检测: 盾牌图标 + 名字 …… 结果(椭圆 pill, v16 改: 原来是纯色文字)
   function riskRow(r) {
+    const o = ovalColors(r.color);
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
       children: [
         { type: 'image', src: 'sf-symbol:' + riskIconName(r.color), color: r.color, width: 11, height: 11 },
         txt(r.label, 11, 'semibold', undefined, { maxLines: 1, minScale: 0.8 }),
         spacer(),
-        txt(r.text, 11, 'regular', r.color, { maxLines: 1, minScale: 0.8 }),
+        {
+          type: 'stack', direction: 'row', alignItems: 'center',
+          backgroundColor: o.bg, borderRadius: 'auto', padding: [1, 5],
+          children: [txt(r.text, 10, 'semibold', o.fg, { maxLines: 1, minScale: 0.7 })],
+        },
       ],
     };
   }
@@ -394,7 +416,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v15', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v16', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -494,5 +516,6 @@ export default async function (ctx) {
     },
   ];
   // 中组件专用: 不管加到哪个尺寸, 都显示中号布局
-  return { type: 'widget', padding: 10, gap: 2, refreshAfter, children: mediumKids };
+  // v16: 边框取消 — 底色透明 (#00000000, 8 位 hex 透明), 不再是深灰卡片
+  return { type: 'widget', padding: 10, gap: 2, refreshAfter, backgroundColor: '#00000000', children: mediumKids };
 }
