@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v20
+// IP 健康小组件 · Egern 通用脚本 (generic) v21
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -414,7 +414,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v20', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v21', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -512,6 +512,9 @@ export default async function (ctx) {
         Object.assign(col(riskList.slice(3).map(riskRow), 1), { flex: 1 }),
       ],
     },
+    // v21: 末尾加弹性 spacer, 把剩余纵向空间收到底部, 内容贴顶排紧
+    // (没它时 Egern 会把多余空间分到各行 gap 里, 看着行距大、上面发空)
+    { type: 'spacer', flex: 1 },
   ];
   // 中组件专用: 不管加到哪个尺寸, 都显示中号布局
   // v16: 边框取消 — 底色透明 (#00000000, 8 位 hex 透明), 不再是深灰卡片
