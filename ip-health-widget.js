@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v6
+// IP 健康小组件 · Egern 通用脚本 (generic) v7
 // 数据来源:
 //   报告: /api/report/self (当前出口) 或 /api/report/<IP>
 //   AI 检测: 与网页版同款做法 — 直接请求每家 AI 服务的
@@ -431,10 +431,12 @@ export default async function (ctx) {
       } catch (e) {}
     })());
     // DB-IP: 免费接口没有威胁分, 保持“未检测” (不写假分数)
-    // ipregistry: tryout key, security 真标志 (超时 4s->6s, 手机上 4s 有时会超时显示未检测)
+    // ipregistry: tryout key, security 真标志 (v6 手机上 6s 超时显示未检测, 改 8s;
+    // 还是失败就用 Net.Coffee 的同类标志兜底 — is_abuser/is_tor/is_vpn/is_proxy 都是真数据,
+    // 不是编的, 只是来源换成 Net.Coffee 聚合的)
     jobs.push((async () => {
       try {
-        const r = await ctx.http.get('https://api.ipregistry.co/' + encodeURIComponent(ip) + '?key=tryout&fields=security', httpOpts(6000));
+        const r = await ctx.http.get('https://api.ipregistry.co/' + encodeURIComponent(ip) + '?key=tryout&fields=security', httpOpts(8000));
         const j = r ? await r.json() : null;
         const s = j && j.security;
         if (s) {
@@ -442,8 +444,15 @@ export default async function (ctx) {
           else if (s.is_tor) out.ipregistry = { label: 'ipregistry', text: 'Tor', color: RED };
           else if (s.is_proxy || s.is_vpn) out.ipregistry = { label: 'ipregistry', text: s.is_vpn ? 'VPN' : '代理', color: YELLOW };
           else out.ipregistry = { label: 'ipregistry', text: '低危', color: GREEN };
+          return;
         }
       } catch (e) {}
+      // ipregistry 没拿到, 用 Net.Coffee 的标志兜底
+      const nc = netcoffee;
+      if (nc && (nc.is_threat || nc.is_abuser || nc.is_attacker)) out.ipregistry = { label: 'ipregistry', text: '威胁', color: RED };
+      else if (nc && nc.is_tor) out.ipregistry = { label: 'ipregistry', text: 'Tor', color: RED };
+      else if (nc && (nc.is_proxy || nc.is_vpn)) out.ipregistry = { label: 'ipregistry', text: nc.is_vpn ? 'VPN' : '代理', color: YELLOW };
+      else if (nc) out.ipregistry = { label: 'ipregistry', text: '低危', color: GREEN };
     })());
     // Net.Coffee (ip.net.coffee/claude): /api/iprisk/<IP> 返回 Claude 信任分 trust_score (0-100, 越高越可信)
     // 和 VPN/代理/Tor/爬虫/滥用标志。站内标准: 70+ 可放心, 50-70 偶有风控, 50 以下高概率触发验证/封禁。
@@ -501,14 +510,27 @@ export default async function (ctx) {
   let localV4 = null, localV6 = null, nodeV4 = null, nodeV6 = null;
   // IPPure 的 fraudScore (中号主数据, 同时是 IPPure 风险项的分数); 大号不用
   let ippFraud = null;
+  // 本地 IP 直连测: 先调传进来的地址, 失败再换备用服务 (v6 只调 api.ipify.org、超时 4s,
+  // 手机上直连慢/不通就整个本地 IP 显示“—”)。直连超时放宽到 8s, 加 User-Agent。
+  // IPv6 用 api64 系服务 (没 IPv6 时会回 IPv4, 调用处再按有没有 : 判断)。
   const ipTxt = async (u, direct) => {
-    try {
-      const o = { timeout: 4000 };
-      if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
-      const r = await ctx.http.get(u, o);
-      const t = r ? (await r.text() || '').trim() : '';
-      return t || null;
-    } catch (e) { return null; }
+    const isV6 = u.includes('api64') || u.includes('api6');
+    const fallbacks = direct
+      ? (isV6
+        ? ['https://api64.ipify.org', 'https://api6.ipify.org', 'https://api64.ip.sb/ip', 'https://ifconfig.me/ip']
+        : ['https://api.ipify.org', 'https://api.ip.sb/ip', 'https://ifconfig.me/ip'])
+      : [u];
+    const urls = [u, ...fallbacks.filter((x) => x !== u)];
+    for (const svc of urls) {
+      try {
+        const o = { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15' } };
+        if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
+        const r = await ctx.http.get(svc, o);
+        const t = r ? (await r.text() || '').trim() : '';
+        if (t && /[0-9a-fA-F:.]+/.test(t)) return t.split(/\s/)[0];
+      } catch (e) {}
+    }
+    return null;
   };
   try {
     if (family === 'systemMedium') {
@@ -633,7 +655,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v6', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v7', 10, 'regular', '#888888'),
   ]);
 
   // ---- 锁屏 ----
@@ -719,14 +741,16 @@ export default async function (ctx) {
     backgroundColor: worst.color, borderRadius: 'auto', padding: [1, 5],
     children: [txt(worst.text, 11, 'bold', '#FFFFFF')],
   };
-  // IP 地址行 (v5 改: 不要“本地/节点”文字, 每行前面一个 v4/v6 图标):
-  // [4.circle.fill] + IPv4, [6.circle.fill] + IPv6; 没有显示 emptyText; IPv6 长, 允许缩到 0.6
+  // IP 地址行 (v7 改: 末尾加 spacer, 让行撑满列宽、图标和 IP 贴左对齐。
+  // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
+  // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
   function ipRow(v, isV6, emptyText) {
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
       children: [
         { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: ICON_BLUE, width: 10, height: 10 },
         txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 }),
+        spacer(),
       ],
     };
   }
@@ -801,7 +825,7 @@ export default async function (ctx) {
   const bigKids = [
     row([
       txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v6', 10, 'regular', '#888888'),
+      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v7', 10, 'regular', '#888888'),
     ], 4),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
