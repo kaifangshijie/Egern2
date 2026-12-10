@@ -1,4 +1,4 @@
-name: "IP 健康小组件（仅支持中组件）"
+name: "IP风险状态-中组件"
 description: "在Egern 主屏幕／锁屏小组件里显示当前出口IP 健康分、原生/机房类型。有bug反馈尽量修！"
 author: "Muse for Candy"
 icon: "shield.checkered"
@@ -21,7 +21,7 @@ env_schema:
     default_value: "10"
 scriptings:
   - generic:
-      name: "IP风险"
+      name: "IP风险状态-中组件"
       script_url: "https://raw.githubusercontent.com/kaifangshijie/Egern2/main/ip-health-widget.js"
       timeout: 30
       update_interval: 3600
@@ -31,7 +31,7 @@ scriptings:
         MASK_IP: "true"
         REFRESH_MINUTES: "10"
 widgets:
-  - name: "IP风险"
+  - name: "IP风险状态-中组件"
     env:
       POLICY: ""
       IP: ""
