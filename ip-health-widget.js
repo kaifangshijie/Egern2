@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v10
+// IP 健康小组件 · Egern 通用脚本 (generic) v15
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // 数据来源 (不走 ipx 报告接口):
@@ -16,7 +16,10 @@
 //           ipapi (abuser_score, 复用 Net.Coffee 聚合的同一份数据 — ipapi.is
 //           匿名接口自 2026-09-01 起把检测字段收进 key 后面了, 直接调拿不到)、
 //           IP2Location.io (免 key 接口读 is_proxy 真标志, 免费版没有欺诈分)、
-//           DB-IP (免费接口只有地理位置、没有威胁分, 固定“未检测”, 不写假分数)、
+//           HProxy (v13 替代 Scamalytics: 免 key 接口 hproxy.com/api/ip/<IP>,
+//           读 is_datacenter — 机房 IP 显示“机房”, 非机房显示“低危”; 不给欺诈分数。
+//           v14 试过借 IPPure 分数加红色“高危”档, v15 拿掉了: IPPure 那行自己
+//           已经有分数和红/橙档了, HProxy 再红一次是重复, 回到绿/黄两档)、
 //           ipregistry (tryout key 读 security.is_threat / is_abuser / is_vpn /
 //           is_proxy 等真标志, 失败用 Net.Coffee 的同类标志兜底)、
 //           Net.Coffee (ip.net.coffee/api/iprisk 读 Claude
@@ -95,7 +98,7 @@ export default async function (ctx) {
   //   IPPure: 免费接口 my.ippure.com/v1/info 不返回 fraudScore, 有才显示, 没有就“未检测”。
   //   ipapi.is: 匿名接口自 2026-09-01 起不返回 abuser_score (要 key), 有才显示, 没有就“未检测”。
   //   IP2Location.io: 免 key 接口返回 is_proxy 真标志 (免费版没有欺诈分)。
-  //   DB-IP: 免费接口只有地理位置、没有威胁分, 所以固定“未检测”。
+  //   HProxy: 免 key 接口 hproxy.com/api/ip/<IP> 读 is_datacenter (机房/非机房), 绿/黄两档。
   //   ipregistry: tryout key 读 security 真标志 (is_threat / is_abuser / is_vpn / is_proxy / is_tor)。
   // 图标 (v3, 照 mickeu 的做法用 SF Symbol): 风险行用盾牌图标, 绿勾 / 黄叹号 / 红叉 / 灰盾;
   // 本地/节点标题行用 house.fill / network 蓝图标。
@@ -108,7 +111,7 @@ export default async function (ctx) {
       ippure: { label: 'IPPure', ...undetected },
       ipapi: { label: 'ipapi', ...undetected },
       ip2location: { label: 'IP2Location', ...undetected },
-      dbip: { label: 'DB-IP', ...undetected },
+      hproxy: { label: 'HProxy', ...undetected },
       ipregistry: { label: 'ipregistry', ...undetected },
       netcoffee: { label: 'Net.Coffee', ...undetected },
     };
@@ -165,7 +168,24 @@ export default async function (ctx) {
         }
       } catch (e) {}
     })());
-    // DB-IP: 免费接口没有威胁分, 保持“未检测” (不写假分数)
+    // HProxy (v13 替代 Scamalytics: Scamalytics 要注册拿 key, Candy 不要注册):
+    // 免 key 免注册, GET https://hproxy.com/api/ip/<IP>, 读 is_datacenter 真标志。
+    // 注意它不给欺诈分数, 只有“是不是机房 IP”这一个信号:
+    // 机房 IP → “机房” (黄), 非机房 → “低危” (绿)。拿不到就“未检测”。
+    // v14 试过借 IPPure 分数加红色“高危”档, v15 拿掉了: IPPure 那行自己已经有
+    // 分数和红/橙档了, HProxy 再红一次是重复 (Candy: “ipppure不是已经有了吗”)。
+    // (hproxycheck.com 这个域名不存在/打不开, 免 key 的是 hproxy.com。)
+    jobs.push((async () => {
+      try {
+        const r = await ctx.http.get('https://hproxy.com/api/ip/' + encodeURIComponent(ip), httpOpts(8000));
+        const j = r ? await r.json() : null;
+        if (j && typeof j.is_datacenter === 'boolean') {
+          out.hproxy = j.is_datacenter
+            ? { label: 'HProxy', text: '机房', color: YELLOW }
+            : { label: 'HProxy', text: '低危', color: GREEN };
+        }
+      } catch (e) {}
+    })());
     // ipregistry: tryout key, security 真标志 (v6 手机上 6s 超时显示未检测, 改 8s;
     // 还是失败就用 Net.Coffee 的同类标志兜底 — is_abuser/is_tor/is_vpn/is_proxy 都是真数据,
     // 不是编的, 只是来源换成 Net.Coffee 聚合的)
@@ -374,7 +394,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v10', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v15', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -383,11 +403,11 @@ export default async function (ctx) {
     ippure: { label: 'IPPure', text: '未检测', color: GRAY },
     ipapi: { label: 'ipapi', text: '未检测', color: GRAY },
     ip2location: { label: 'IP2Location', text: '未检测', color: GRAY },
-    dbip: { label: 'DB-IP', text: '未检测', color: GRAY },
+    hproxy: { label: 'HProxy', text: '未检测', color: GRAY },
     ipregistry: { label: 'ipregistry', text: '未检测', color: GRAY },
     netcoffee: { label: 'Net.Coffee', text: '未检测', color: GRAY },
   });
-  const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.dbip, riskRows.ipregistry, riskRows.netcoffee];
+  const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.hproxy, riskRows.ipregistry, riskRows.netcoffee];
   // ---- 主屏幕中 (v6): 地点行 + IP/风险徽章 + 本地/节点 IP + 风险检测 6 项 + 底部 ----
   // v6 改版: 风险加第 6 项 Net.Coffee (ip.net.coffee/claude, Claude 信任分 trust_score);
   // ipapi 的 abuser_score 复用 Net.Coffee 的 (ipapi.is 匿名接口不给了);
@@ -404,7 +424,7 @@ export default async function (ctx) {
   const infoLine = infoParts.join(' · ');
   // 6 项风险里最严重的一项 (绿 0 < 黄 1 < 橙 2 < 红 3, 未检测 -1 不参与)
   function worstRisk(r) {
-    const items = r ? [r.ippure, r.ipapi, r.ip2location, r.dbip, r.ipregistry, r.netcoffee] : [];
+    const items = r ? [r.ippure, r.ipapi, r.ip2location, r.hproxy, r.ipregistry, r.netcoffee] : [];
     let best = { text: '未检测', color: GRAY, sev: -1 };
     for (const it of items) {
       if (!it) continue;
@@ -441,9 +461,12 @@ export default async function (ctx) {
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
+        // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
+        // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
+        // 和 v7 修 ipRow 一个道理)
         Object.assign(col([
-          txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }),
-          txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }),
+          row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
+          row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
         ], 1), { flex: 1 }),
         row([spacer(), riskPill]),
       ],
