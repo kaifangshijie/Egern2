@@ -1,5 +1,5 @@
-name: "IP 健康小组件（仅支持大组件）"
-description: "在Egern 主屏幕／锁屏小组件里显示当前出口IP的 健康分、原生/机房类型、ASN、AI和流媒体可用情况。有bug反馈尽量修 ！"
+name: "IP 健康小组件（仅支持中组件）"
+description: "在Egern 主屏幕／锁屏小组件里显示当前出口IP 健康分、原生/机房类型。有bug反馈尽量修！"
 author: "Muse for Candy"
 icon: "shield.checkered"
 # 模块和脚本默认 24 小时才检查一次更新, 改成 1 小时, 以后改版不用等一天

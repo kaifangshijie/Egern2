@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v1
+// IP 健康小组件 · Egern 通用脚本 (generic) v3
 // 数据来源:
 //   报告: /api/report/self (当前出口) 或 /api/report/<IP>
 //   AI 检测: 与网页版同款做法 — 直接请求每家 AI 服务的
@@ -360,6 +360,8 @@ export default async function (ctx) {
   //   IP2Location.io: 免 key 接口返回 is_proxy 真标志 (免费版没有欺诈分)。
   //   DB-IP: 免费接口只有地理位置、没有威胁分, 所以固定“未检测”。
   //   ipregistry: tryout key 读 security 真标志 (is_threat / is_abuser / is_vpn / is_proxy / is_tor)。
+  // 图标 (v3, 照 mickeu 的做法用 SF Symbol): 风险行用盾牌图标, 绿勾 / 黄叹号 / 红叉 / 灰盾;
+  // 本地/节点标题行用 house.fill / network 蓝图标。
   async function checkRisk(ip) {
     const undetected = { text: '未检测', color: GRAY };
     const out = {
@@ -431,16 +433,41 @@ export default async function (ctx) {
     await Promise.all(jobs);
     return out;
   }
-  // 一行风险检测: ●名字 …… 结果 (结果靠右)
+  // 风险行盾牌图标: 绿=勾盾, 红=叉盾, 灰(未检测)=灰盾, 黄/橙=叹号盾 (照 mickeu 的 sevIcon)
+  const ICON_BLUE = { light: '#007AFF', dark: '#0A84FF' };
+  function riskIconName(color) {
+    if (color === GREEN) return 'checkmark.shield.fill';
+    if (color === RED) return 'xmark.shield.fill';
+    if (color === GRAY) return 'shield.fill';
+    return 'exclamationmark.shield.fill';
+  }
+  // 一行风险检测: 盾牌图标 + 名字 …… 结果 (结果靠右)
   function riskRow(r) {
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
-      children: [dot(r.color, 9), txt(r.label, 11, 'semibold', undefined, { maxLines: 1, minScale: 0.8 }), spacer(), txt(r.text, 11, 'regular', r.color, { maxLines: 1, minScale: 0.8 })],
+      children: [
+        { type: 'image', src: 'sf-symbol:' + riskIconName(r.color), color: r.color, width: 11, height: 11 },
+        txt(r.label, 11, 'semibold', undefined, { maxLines: 1, minScale: 0.8 }),
+        spacer(),
+        txt(r.text, 11, 'regular', r.color, { maxLines: 1, minScale: 0.8 }),
+      ],
+    };
+  }
+  // 带图标的标题行: 蓝色 SF 图标 + 文字 (照 mickeu 的小信息行)
+  function iconLabelRow(icon, label) {
+    return {
+      type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
+      children: [
+        { type: 'image', src: 'sf-symbol:' + icon, color: ICON_BLUE, width: 11, height: 11 },
+        txt(label, 10, 'semibold', GRAY),
+      ],
     };
   }
 
   // ---- 取数 ----
   let report = null, ai = null, stream = null, risk = null, fromCache = false;
+  // 中号显示的 IP: 左边本地 (直连), 右边节点 (走代理); v2 新加
+  let localV4 = null, localV6 = null, nodeV4 = null, nodeV6 = null;
   try {
     const url = fixedIp
       ? 'https://ipx.al/api/report/' + encodeURIComponent(fixedIp)
@@ -466,13 +493,41 @@ export default async function (ctx) {
     }
     const exitLoc = (ex && ex.loc) || (rep.location && rep.location.country) || null;
     stream = await checkStream(exitLoc);
-    // 风险检测只在中号组件显示, 只给中号测 (大号不测, 省时间); 用报告里的 IP, 和报告同一出口
-    if (family === 'systemMedium' && rep.ip) risk = await checkRisk(rep.ip);
-    try { ctx.storage.setJSON('ip-health-full', { at: now.toISOString(), report, ai, stream, risk }); } catch (e) {}
+    // 风险检测 + 本地/节点 IP 只在中号组件显示, 只给中号测 (大号不测, 省时间)
+    // 风险用报告里的 IP, 和报告同一出口; 本地 IP 不带 policy 直连 (不走代理, 和 mickeu 的做法一样)
+    if (family === 'systemMedium' && rep.ip) {
+      risk = await checkRisk(rep.ip);
+      const ipTxt = async (url, direct) => {
+        try {
+          const o = { timeout: 4000 };
+          if (!direct && policy) o.policy = policy; // 本地直连: 不设 policy; 节点: 走所选策略
+          const r = await ctx.http.get(url, o);
+          const t = r ? (await r.text() || '').trim() : '';
+          return t || null;
+        } catch (e) { return null; }
+      };
+      const [lv4, lv6, nv6] = await Promise.all([
+        ipTxt('https://api.ipify.org', true),
+        ipTxt('https://api64.ipify.org', true),
+        ipTxt('https://api64.ipify.org', false),
+      ]);
+      localV4 = lv4;
+      // api64 没 IPv6 时会回 IPv4, 只有带 : 的才是真 IPv6
+      localV6 = lv6 && lv6.includes(':') ? lv6 : null;
+      const repIsV6 = rep.ip.includes(':');
+      nodeV4 = repIsV6 ? null : rep.ip;
+      nodeV6 = repIsV6 ? rep.ip : (nv6 && nv6.includes(':') ? nv6 : null);
+    }
+    try { ctx.storage.setJSON('ip-health-full', { at: now.toISOString(), report, ai, stream, risk, ips: { localV4, localV6, nodeV4, nodeV6 } }); } catch (e) {}
   } catch (e) {
     try {
       const last = ctx.storage.getJSON('ip-health-full');
-      if (last && last.report) { report = last.report; ai = last.ai || []; stream = last.stream || []; risk = last.risk || null; fromCache = true; }
+      if (last && last.report) {
+        report = last.report; ai = last.ai || []; stream = last.stream || []; risk = last.risk || null;
+        const ips = last.ips || {};
+        localV4 = ips.localV4 || null; localV6 = ips.localV6 || null; nodeV4 = ips.nodeV4 || null; nodeV6 = ips.nodeV6 || null;
+        fromCache = true;
+      }
     } catch (e2) {}
     if (!report) {
       return {
@@ -551,7 +606,6 @@ export default async function (ctx) {
     };
   }
 
-  // ---- 主屏幕中 (v1): 地点行 + 左右两栏(左: IP/ASN/类型, 右: 分数徽章+条+刻度) + 风险检测 5 项 + 底部 ----
   // 风险检测两列排 (左 3 项, 右 2 项), 每行 ●名字 …… 结果; AI/流媒体只留一行计数, 详细点点在大号里看
   // risk 为空 (比如旧缓存里没有) 时 5 项都显示“未检测”, 不编分数
   const riskRows = (risk || {
@@ -562,35 +616,59 @@ export default async function (ctx) {
     ipregistry: { label: 'ipregistry', text: '未检测', color: GRAY },
   });
   const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.dbip, riskRows.ipregistry];
+  // ---- 主屏幕中 (v2): 地点行 + IP/分数徽章 + 本地/节点 IP + 风险检测 5 项 + 底部 ----
+  // v2 改版: 中号太挤, 上一版内容超高约 37pt, Egern 把“风险检测”叠到信息行上了。
+  // 收紧办法 (照 mickeu 的紧凑排版): 分数条和刻度只留大号, 中号只留徽章; 各行字号/行距收紧,
+  // 整体 padding 12->10、gap 3->2, 风险行距 2->1。
+  // 本地 IP 不带 policy 直连测 (不走代理), 节点 IP 是报告里的出口 IP + 走代理测的 IPv6。
+  const scorePill = {
+    type: 'stack', direction: 'row', alignItems: 'center',
+    backgroundColor: scoreColor(score), borderRadius: 'auto', padding: [1, 5],
+    children: [txt(score + '分 ' + grade, 11, 'bold', '#FFFFFF')],
+  };
+  // IP 地址行: 有就显示 (按 IP 打码设置遮), 没有显示 emptyText; IPv6 长, 允许缩到 0.6
+  function ipLine(v, emptyText) {
+    return txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 });
+  }
   const mediumKids = [
     placeRow,
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
         Object.assign(col([
-          txt(ipShown, 18, 'bold', undefined, { maxLines: 1, minScale: 0.7 }),
-          txt((asn ? asn + ' ' : '') + org, 11, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }),
-          txt(nativeLabel + ' · ' + typeLabel + (humanPct ? ' · 人类 ' + humanPct : ''), 11, 'medium', undefined, { maxLines: 1, minScale: 0.7 }),
-        ], 2), { flex: 1 }),
+          txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }),
+          txt((asn ? asn + ' ' : '') + org + ' · ' + nativeLabel + ' · ' + typeLabel + (humanPct ? ' · 人类 ' + humanPct : ''), 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }),
+        ], 1), { flex: 1 }),
+        row([spacer(), scorePill]),
+      ],
+    },
+    {
+      type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
+      children: [
         Object.assign(col([
-          scoreBadgeRow(17),
-          scoreBarRow(),
-          scoreBarLabels(9),
-        ], 2), { flex: 1 }),
+          iconLabelRow('house.fill', '本地'),
+          ipLine(localV4, '—'),
+          ipLine(localV6, '无 IPv6'),
+        ], 1), { flex: 1 }),
+        Object.assign(col([
+          iconLabelRow('network', '节点'),
+          ipLine(nodeV4, '—'),
+          ipLine(nodeV6, '无 IPv6'),
+        ], 1), { flex: 1 }),
       ],
     },
     row([txt('风险检测', 11, 'semibold', GRAY), spacer(), txt('AI ' + aiOk + '/' + AI_SERVICES.length + ' · 流媒体 ' + streamOk + '/' + STREAM_SERVICES.length, 11, 'semibold', undefined)]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
-        Object.assign(col(riskList.slice(0, 3).map(riskRow), 2), { flex: 1 }),
-        Object.assign(col(riskList.slice(3).map(riskRow), 2), { flex: 1 }),
+        Object.assign(col(riskList.slice(0, 3).map(riskRow), 1), { flex: 1 }),
+        Object.assign(col(riskList.slice(3).map(riskRow), 1), { flex: 1 }),
       ],
     },
     labelFooter(),
   ];
   if (family !== 'systemLarge' && family !== 'systemExtraLarge') {
-    return { type: 'widget', padding: 12, gap: 3, refreshAfter, children: mediumKids };
+    return { type: 'widget', padding: 10, gap: 2, refreshAfter, children: mediumKids };
   }
 
   // ---- 主屏幕大: 地点行(更新时间) + 左右两栏(左: IP/ASN/类型/风险行, 右: 下移对齐的分数徽章+▼+小条+刻度) + 三栏表(表头一行 + 数据三栏, 行对齐) + 底部空白顶上去 ----
@@ -625,7 +703,7 @@ export default async function (ctx) {
   const bigKids = [
     row([
       txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v1', 10, 'regular', '#888888'),
+      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v3', 10, 'regular', '#888888'),
     ], 4),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
