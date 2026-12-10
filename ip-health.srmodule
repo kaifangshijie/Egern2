@@ -19,13 +19,9 @@ env_schema:
     name: 刷新间隔（分钟）
     description: 小组件刷新间隔，默认 10 分钟
     default_value: "10"
-  LABEL:
-    name: 名称
-    description: 显示在右下角，用来区分多个小组件；不填时显示 IP
-    default_value: "IP"
 scriptings:
   - generic:
-      name: "IP健康"
+      name: "IP风险"
       script_url: "https://raw.githubusercontent.com/kaifangshijie/Egern2/main/ip-health-widget.js"
       timeout: 30
       update_interval: 3600
@@ -34,23 +30,10 @@ scriptings:
         IP: ""
         MASK_IP: "true"
         REFRESH_MINUTES: "10"
-        LABEL: "IP"
 widgets:
-  - name: "IP健康"
-    env:
-      POLICY: ""
-      IP: ""
-      MASK_IP: "true"
-      REFRESH_MINUTES: "10"
-      LABEL: "IP"
-  # 中号单独一个名字, 好区分: 大号加“IP健康”, 中号加“IP风险”。
-  # 两个 widget 用同一个脚本 (script_name 指向 "IP健康"), 显示内容按加的尺寸走:
-  # “IP风险”选中号显示风险检测 6 项, “IP健康”选大号显示 AI / 流媒体表。
   - name: "IP风险"
-    script_name: "IP健康"
     env:
       POLICY: ""
       IP: ""
       MASK_IP: "true"
       REFRESH_MINUTES: "10"
-      LABEL: "IP"
