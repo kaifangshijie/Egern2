@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v3
+// IP 健康小组件 · Egern 通用脚本 (generic) v4
 // 数据来源:
 //   报告: /api/report/self (当前出口) 或 /api/report/<IP>
 //   AI 检测: 与网页版同款做法 — 直接请求每家 AI 服务的
@@ -494,13 +494,14 @@ export default async function (ctx) {
     const exitLoc = (ex && ex.loc) || (rep.location && rep.location.country) || null;
     stream = await checkStream(exitLoc);
     // 风险检测 + 本地/节点 IP 只在中号组件显示, 只给中号测 (大号不测, 省时间)
-    // 风险用报告里的 IP, 和报告同一出口; 本地 IP 不带 policy 直连 (不走代理, 和 mickeu 的做法一样)
+    // 风险用报告里的 IP, 和报告同一出口; 本地 IP 必须显式 policy: 'DIRECT' 直连,
+    // 不带 policy 时 Egern 会按默认分流走代理, 拿到的还是节点 IP (v3 的 bug: 本地=节点)。
     if (family === 'systemMedium' && rep.ip) {
       risk = await checkRisk(rep.ip);
       const ipTxt = async (url, direct) => {
         try {
           const o = { timeout: 4000 };
-          if (!direct && policy) o.policy = policy; // 本地直连: 不设 policy; 节点: 走所选策略
+          if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
           const r = await ctx.http.get(url, o);
           const t = r ? (await r.text() || '').trim() : '';
           return t || null;
@@ -564,9 +565,10 @@ export default async function (ctx) {
   const aiOk = (ai || []).filter((x) => x.status === 'ok' || x.status === 'inferred-ok').length;
   const streamOk = (stream || []).filter((x) => x.status === 'ok').length;
 
+  // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    { type: 'date', date: fetchedAt, format: 'relative', font: { size: 11 }, textColor: '#888888' },
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v4', 10, 'regular', '#888888'),
   ]);
 
   // ---- 锁屏 ----
@@ -620,7 +622,7 @@ export default async function (ctx) {
   // v2 改版: 中号太挤, 上一版内容超高约 37pt, Egern 把“风险检测”叠到信息行上了。
   // 收紧办法 (照 mickeu 的紧凑排版): 分数条和刻度只留大号, 中号只留徽章; 各行字号/行距收紧,
   // 整体 padding 12->10、gap 3->2, 风险行距 2->1。
-  // 本地 IP 不带 policy 直连测 (不走代理), 节点 IP 是报告里的出口 IP + 走代理测的 IPv6。
+  // 本地 IP 显式 policy: 'DIRECT' 直连测 (不走代理), 节点 IP 是报告里的出口 IP + 走代理测的 IPv6。
   const scorePill = {
     type: 'stack', direction: 'row', alignItems: 'center',
     backgroundColor: scoreColor(score), borderRadius: 'auto', padding: [1, 5],
@@ -703,7 +705,7 @@ export default async function (ctx) {
   const bigKids = [
     row([
       txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v3', 10, 'regular', '#888888'),
+      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v4', 10, 'regular', '#888888'),
     ], 4),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
