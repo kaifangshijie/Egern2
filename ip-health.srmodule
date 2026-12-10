@@ -25,7 +25,7 @@ env_schema:
     default_value: "IP"
 scriptings:
   - generic:
-      name: "health"
+      name: "IP健康"
       script_url: "https://raw.githubusercontent.com/kaifangshijie/Egern2/main/ip-health-widget.js"
       timeout: 30
       update_interval: 3600
@@ -36,7 +36,18 @@ scriptings:
         REFRESH_MINUTES: "10"
         LABEL: "IP"
 widgets:
-  - name: "health"
+  - name: "IP健康"
+    env:
+      POLICY: ""
+      IP: ""
+      MASK_IP: "true"
+      REFRESH_MINUTES: "10"
+      LABEL: "IP"
+  # 中号单独一个名字, 好区分: 大号加“IP健康”, 中号加“IP风险”。
+  # 两个 widget 用同一个脚本 (script_name 指向 "IP健康"), 显示内容按加的尺寸走:
+  # “IP风险”选中号显示风险检测 6 项, “IP健康”选大号显示 AI / 流媒体表。
+  - name: "IP风险"
+    script_name: "IP健康"
     env:
       POLICY: ""
       IP: ""

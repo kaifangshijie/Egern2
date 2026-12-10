@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v7
+// IP 健康小组件 · Egern 通用脚本 (generic) v8
 // 数据来源:
 //   报告: /api/report/self (当前出口) 或 /api/report/<IP>
 //   AI 检测: 与网页版同款做法 — 直接请求每家 AI 服务的
@@ -510,27 +510,45 @@ export default async function (ctx) {
   let localV4 = null, localV6 = null, nodeV4 = null, nodeV6 = null;
   // IPPure 的 fraudScore (中号主数据, 同时是 IPPure 风险项的分数); 大号不用
   let ippFraud = null;
-  // 本地 IP 直连测: 先调传进来的地址, 失败再换备用服务 (v6 只调 api.ipify.org、超时 4s,
-  // 手机上直连慢/不通就整个本地 IP 显示“—”)。直连超时放宽到 8s, 加 User-Agent。
-  // IPv6 用 api64 系服务 (没 IPv6 时会回 IPv4, 调用处再按有没有 : 判断)。
+  // 本地 IP 直连测 (v8 改: 用 ipx.al 网页版“浏览器与出口-国内”那两个源, Candy 说很准;
+  // v7 的 bug: 备用服务 api.ip.sb/ifconfig.me 在 IPv6 连接下会回 IPv6, 结果 IPv4 行显示了
+  // “2408::bb82”。现在按要的地址族校验: IPv4 只收不含 : 的, IPv6 只收含 : 的)。
+  // 国内源: IPIP.net https://myip.ipip.net/json (读 data.ip) 和 Cloudflare 中国网络
+  // https://www.qualcomm.cn/cdn-cgi/trace (读 ip= 行); 再备用 ipify / ip.sb / ifconfig.me。
+  function parseTraceIp(t) {
+    const m = t && t.match(/^ip=(.+)$/m);
+    return m ? m[1].trim() : null;
+  }
   const ipTxt = async (u, direct) => {
     const isV6 = u.includes('api64') || u.includes('api6');
-    const fallbacks = direct
-      ? (isV6
-        ? ['https://api64.ipify.org', 'https://api6.ipify.org', 'https://api64.ip.sb/ip', 'https://ifconfig.me/ip']
-        : ['https://api.ipify.org', 'https://api.ip.sb/ip', 'https://ifconfig.me/ip'])
-      : [u];
-    const urls = [u, ...fallbacks.filter((x) => x !== u)];
-    for (const svc of urls) {
+    const okFamily = (s) => s && (isV6 ? s.includes(':') : !s.includes(':'));
+    const tryUrl = async (url, parse) => {
       try {
         const o = { timeout: 8000, headers: { 'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15' } };
         if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
-        const r = await ctx.http.get(svc, o);
+        const r = await ctx.http.get(url, o);
         const t = r ? (await r.text() || '').trim() : '';
-        if (t && /[0-9a-fA-F:.]+/.test(t)) return t.split(/\s/)[0];
-      } catch (e) {}
+        if (!t) return null;
+        let ip = null;
+        if (parse === 'ipip') { try { const j = JSON.parse(t); ip = j && j.data && j.data.ip; } catch (e) { ip = null; } }
+        else if (parse === 'trace') { ip = parseTraceIp(t); }
+        else { ip = t.split(/\s/)[0]; }
+        return ip && okFamily(ip) && /[0-9a-fA-F:.]+/.test(ip) ? ip : null;
+      } catch (e) { return null; }
+    };
+    if (direct) {
+      // 先试 ipx 的两个国内源, 再试通用服务
+      const order = isV6
+        ? [['https://www.qualcomm.cn/cdn-cgi/trace', 'trace'], ['https://myip.ipip.net/json', 'ipip'], ['https://api64.ipify.org', 'plain'], ['https://api6.ipify.org', 'plain'], ['https://api64.ip.sb/ip', 'plain'], ['https://ifconfig.me/ip', 'plain']]
+        : [['https://myip.ipip.net/json', 'ipip'], ['https://www.qualcomm.cn/cdn-cgi/trace', 'trace'], ['https://api.ipify.org', 'plain'], ['https://api.ip.sb/ip', 'plain'], ['https://ifconfig.me/ip', 'plain']];
+      for (const [url, parse] of order) {
+        const ip = await tryUrl(url, parse);
+        if (ip) return ip;
+      }
+      return null;
     }
-    return null;
+    // 节点 IPv6 (走代理): 只用传进来的地址
+    return await tryUrl(u, 'plain');
   };
   try {
     if (family === 'systemMedium') {
@@ -655,7 +673,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v7', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v8', 10, 'regular', '#888888'),
   ]);
 
   // ---- 锁屏 ----
@@ -825,7 +843,7 @@ export default async function (ctx) {
   const bigKids = [
     row([
       txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v7', 10, 'regular', '#888888'),
+      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v8', 10, 'regular', '#888888'),
     ], 4),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
