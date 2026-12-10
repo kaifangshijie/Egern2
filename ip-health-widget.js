@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v4
+// IP 健康小组件 · Egern 通用脚本 (generic) v6
 // 数据来源:
 //   报告: /api/report/self (当前出口) 或 /api/report/<IP>
 //   AI 检测: 与网页版同款做法 — 直接请求每家 AI 服务的
@@ -14,15 +14,17 @@
 //   流媒体: 与网页版同款做法 — 直接请求各家 favicon 测连通
 //           (6 秒超时), 地区按国际出口推断, Crunchyroll / 巴哈姆特动画疯
 //           有出口回显接口, 读到的地区标“实测”
-//   风险检测 (v1, 只在中号组件显示; 诚实说明, 不编分数):
-//           下面 5 家里, 只有 ipregistry 和 IP2Location 有免费可用的真接口。
-//           IPPure 的免费接口不返回 fraudScore, ipapi.is 的匿名接口自 2026-09-01
-//           起把 abuser_score 等检测字段收进 key 后面了, DB-IP 的免费接口只有
-//           地理位置、没有威胁分 — 这 3 家没有 key 就拿不到真分数, 显示“未检测”,
-//           不写假的低危。别家小组件里这 5 项全显示低危, 是因为 3 项写死、2 项
-//           读不到字段就掉回默认值, 不是真测出来的。ipregistry 用 tryout key
-//           读 security.is_threat / is_abuser / is_vpn / is_proxy 等真标志;
-//           IP2Location.io 免 key 接口读 is_proxy 真标志 (免费版没有欺诈分)。
+//   风险检测 (v6, 只在中号组件显示; 诚实说明, 不编分数):
+//           6 家: IPPure (fraudScore, 手机上 IPv4 有, 云机房 IPv6 没有)、
+//           ipapi (abuser_score, 复用 Net.Coffee 聚合的同一份数据 — ipapi.is
+//           匿名接口自 2026-09-01 起把检测字段收进 key 后面了, 直接调拿不到)、
+//           IP2Location.io (免 key 接口读 is_proxy 真标志, 免费版没有欺诈分)、
+//           DB-IP (免费接口只有地理位置、没有威胁分, 固定“未检测”, 不写假分数)、
+//           ipregistry (tryout key 读 security.is_threat / is_abuser / is_vpn /
+//           is_proxy 等真标志)、Net.Coffee (ip.net.coffee/api/iprisk 读 Claude
+//           信任分 trust_score, 70+ 可信 / 50-70 一般 / 50 以下高危)。
+//           别家小组件里 5 项全显示低危, 是因为 3 项写死、2 项读不到字段就掉回
+//           默认值, 不是真测出来的。iptoushi 的综合评级要过人机验证, 小组件拿不到。
 // 注意: 网页版检测只能确认连通与出口地区, Netflix 完整解锁还是仅自制剧,
 //       需要在服务器上实测, 小组件也一样。
 //
@@ -362,7 +364,10 @@ export default async function (ctx) {
   //   ipregistry: tryout key 读 security 真标志 (is_threat / is_abuser / is_vpn / is_proxy / is_tor)。
   // 图标 (v3, 照 mickeu 的做法用 SF Symbol): 风险行用盾牌图标, 绿勾 / 黄叹号 / 红叉 / 灰盾;
   // 本地/节点标题行用 house.fill / network 蓝图标。
-  async function checkRisk(ip) {
+  // ip2pre: 中号已查过一次 IP2Location (地点/ASN) 时传进来, 免得 10 分钟内重复调同一个免费接口
+  // ippFraud: 中号主数据里已有的 IPPure fraudScore, 传进来就不再重复调 IPPure 接口
+  // netcoffee: ip.net.coffee /api/iprisk/<IP> 的结果 (trust_score + abuser_score), 传进来复用
+  async function checkRisk(ip, ippFraud, netcoffee) {
     const undetected = { text: '未检测', color: GRAY };
     const out = {
       ippure: { label: 'IPPure', ...undetected },
@@ -370,14 +375,18 @@ export default async function (ctx) {
       ip2location: { label: 'IP2Location', ...undetected },
       dbip: { label: 'DB-IP', ...undetected },
       ipregistry: { label: 'ipregistry', ...undetected },
+      netcoffee: { label: 'Net.Coffee', ...undetected },
     };
     const jobs = [];
-    // IPPure: 读 fraudScore (免费接口目前不返回, 有就按 mickeu 的档位显示)
+    // IPPure: 读 fraudScore; 中号主数据里已有就直接用, 否则现调接口
     jobs.push((async () => {
       try {
-        const r = await ctx.http.get('https://my.ippure.com/v1/info', httpOpts(4000));
-        const d = r ? await r.json() : null;
-        const risk = d && typeof d.fraudScore === 'number' ? Math.round(d.fraudScore) : null;
+        let risk = (typeof ippFraud === 'number') ? ippFraud : null;
+        if (risk === null) {
+          const r = await ctx.http.get('https://my.ippure.com/v1/info', httpOpts(4000));
+          const d = r ? await r.json() : null;
+          risk = d && typeof d.fraudScore === 'number' ? Math.round(d.fraudScore) : null;
+        }
         if (risk !== null) {
           if (risk >= 80) out.ippure = { label: 'IPPure', text: '极高 (' + risk + ')', color: RED };
           else if (risk >= 70) out.ippure = { label: 'IPPure', text: '高危 (' + risk + ')', color: '#FF6B00' };
@@ -386,12 +395,18 @@ export default async function (ctx) {
         }
       } catch (e) {}
     })());
-    // ipapi.is: 读 company.abuser_score (匿名接口已不返回, 要 key; 有就显示)
+    // ipapi.is: 读 company.abuser_score (匿名接口已不返回, 要 key; 有就显示)。
+    // net.coffee 的 /api/iprisk/ 聚合了 ipapi.is 的数据, 它的 abuser_score 字段就是同一份数据,
+    // 所以先用 netcoffee 传进来的 abuser_score, 没有再调 ipapi.is。
     jobs.push((async () => {
       try {
-        const r = await ctx.http.get('https://api.ipapi.is/?q=' + encodeURIComponent(ip), httpOpts(4000));
-        const j = r ? await r.json() : null;
-        const ab = j && j.company && j.company.abuser_score;
+        let ab = null;
+        if (netcoffee && netcoffee.abuser_score) ab = netcoffee.abuser_score;
+        else {
+          const r = await ctx.http.get('https://api.ipapi.is/?q=' + encodeURIComponent(ip), httpOpts(4000));
+          const j = r ? await r.json() : null;
+          ab = j && j.company && j.company.abuser_score;
+        }
         if (ab) {
           const m = String(ab).match(/([0-9.]+)\s*\(([^)]+)\)/);
           if (m) {
@@ -416,10 +431,10 @@ export default async function (ctx) {
       } catch (e) {}
     })());
     // DB-IP: 免费接口没有威胁分, 保持“未检测” (不写假分数)
-    // ipregistry: tryout key, security 真标志
+    // ipregistry: tryout key, security 真标志 (超时 4s->6s, 手机上 4s 有时会超时显示未检测)
     jobs.push((async () => {
       try {
-        const r = await ctx.http.get('https://api.ipregistry.co/' + encodeURIComponent(ip) + '?key=tryout&fields=security', httpOpts(4000));
+        const r = await ctx.http.get('https://api.ipregistry.co/' + encodeURIComponent(ip) + '?key=tryout&fields=security', httpOpts(6000));
         const j = r ? await r.json() : null;
         const s = j && j.security;
         if (s) {
@@ -427,6 +442,29 @@ export default async function (ctx) {
           else if (s.is_tor) out.ipregistry = { label: 'ipregistry', text: 'Tor', color: RED };
           else if (s.is_proxy || s.is_vpn) out.ipregistry = { label: 'ipregistry', text: s.is_vpn ? 'VPN' : '代理', color: YELLOW };
           else out.ipregistry = { label: 'ipregistry', text: '低危', color: GREEN };
+        }
+      } catch (e) {}
+    })());
+    // Net.Coffee (ip.net.coffee/claude): /api/iprisk/<IP> 返回 Claude 信任分 trust_score (0-100, 越高越可信)
+    // 和 VPN/代理/Tor/爬虫/滥用标志。站内标准: 70+ 可放心, 50-70 偶有风控, 50 以下高概率触发验证/封禁。
+    // netcoffee 已传进来就直接用, 否则现调接口。
+    jobs.push((async () => {
+      try {
+        let nc = netcoffee || null;
+        if (!nc) {
+          const r = await ctx.http.get('https://ip.net.coffee/api/iprisk/' + encodeURIComponent(ip), httpOpts(6000));
+          nc = r ? await r.json() : null;
+        }
+        const ts = nc && typeof nc.trust_score === 'number' ? Math.round(nc.trust_score) : null;
+        if (ts !== null) {
+          if (ts >= 70) out.netcoffee = { label: 'Net.Coffee', text: '可信 (' + ts + ')', color: GREEN };
+          else if (ts >= 50) out.netcoffee = { label: 'Net.Coffee', text: '一般 (' + ts + ')', color: YELLOW };
+          else if (ts >= 30) out.netcoffee = { label: 'Net.Coffee', text: '高危 (' + ts + ')', color: '#FF6B00' };
+          else out.netcoffee = { label: 'Net.Coffee', text: '极高 (' + ts + ')', color: RED };
+        } else if (nc && (nc.is_tor || nc.is_abuser)) {
+          out.netcoffee = { label: 'Net.Coffee', text: nc.is_tor ? 'Tor' : '滥用', color: RED };
+        } else if (nc && (nc.is_vpn || nc.is_proxy)) {
+          out.netcoffee = { label: 'Net.Coffee', text: nc.is_vpn ? 'VPN' : '代理', color: YELLOW };
         }
       } catch (e) {}
     })());
@@ -453,78 +491,105 @@ export default async function (ctx) {
       ],
     };
   }
-  // 带图标的标题行: 蓝色 SF 图标 + 文字 (照 mickeu 的小信息行)
-  function iconLabelRow(icon, label) {
-    return {
-      type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
-      children: [
-        { type: 'image', src: 'sf-symbol:' + icon, color: ICON_BLUE, width: 11, height: 11 },
-        txt(label, 10, 'semibold', GRAY),
-      ],
-    };
-  }
 
   // ---- 取数 ----
+  // v5: 中号不用 ipx.al, 主数据源改成 IPPure (my.ippure.com/v1/info, 走代理一次拿到
+  // 节点 IP + 国家/城市 + ASN/运营商 + 原生住宅/商业机房 + fraudScore, 和 mickeu 的做法一样)。
+  // 大号/小号/锁屏保持 ipx.al 不变。两个尺寸用不同的缓存 key, 互不干扰。
   let report = null, ai = null, stream = null, risk = null, fromCache = false;
-  // 中号显示的 IP: 左边本地 (直连), 右边节点 (走代理); v2 新加
+  // 中号显示的 IP: 左边本地 (直连), 右边节点 (走代理)
   let localV4 = null, localV6 = null, nodeV4 = null, nodeV6 = null;
+  // IPPure 的 fraudScore (中号主数据, 同时是 IPPure 风险项的分数); 大号不用
+  let ippFraud = null;
+  const ipTxt = async (u, direct) => {
+    try {
+      const o = { timeout: 4000 };
+      if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
+      const r = await ctx.http.get(u, o);
+      const t = r ? (await r.text() || '').trim() : '';
+      return t || null;
+    } catch (e) { return null; }
+  };
   try {
-    const url = fixedIp
-      ? 'https://ipx.al/api/report/' + encodeURIComponent(fixedIp)
-      : 'https://ipx.al/api/report/self';
-    const [rep, aiRes, ex] = await Promise.all([
-      (async () => {
-        const r = await ctx.http.get(url, httpOpts(15000));
-        if (!r || r.status < 200 || r.status >= 300) throw new Error('HTTP ' + (r && r.status));
-        const d = await r.json();
-        if (!d || !d.ip || !d.health) throw new Error('报告为空');
-        return d;
-      })(),
-      checkAI(),
-      traceOne('https://www.cloudflare.com/cdn-cgi/trace'),
-    ]);
-    report = rep;
-    ai = aiRes;
-    // Gemini 是按地区推断的: ipinfo 没取到时, 用报告里的出口国家推断 (和网页版一个意思)
-    const gem = (ai || []).find((x) => x.name === 'Gemini');
-    if (gem && gem.status === 'unknown') {
-      const cc2 = (rep.location && rep.location.country) || null;
-      if (cc2) { gem.status = (AI_BLOCKED.google || []).includes(cc2) ? 'inferred-blocked' : 'inferred-ok'; gem.loc = cc2; }
-    }
-    const exitLoc = (ex && ex.loc) || (rep.location && rep.location.country) || null;
-    stream = await checkStream(exitLoc);
-    // 风险检测 + 本地/节点 IP 只在中号组件显示, 只给中号测 (大号不测, 省时间)
-    // 风险用报告里的 IP, 和报告同一出口; 本地 IP 必须显式 policy: 'DIRECT' 直连,
-    // 不带 policy 时 Egern 会按默认分流走代理, 拿到的还是节点 IP (v3 的 bug: 本地=节点)。
-    if (family === 'systemMedium' && rep.ip) {
-      risk = await checkRisk(rep.ip);
-      const ipTxt = async (url, direct) => {
-        try {
-          const o = { timeout: 4000 };
-          if (direct) o.policy = 'DIRECT'; else if (policy) o.policy = policy;
-          const r = await ctx.http.get(url, o);
-          const t = r ? (await r.text() || '').trim() : '';
-          return t || null;
-        } catch (e) { return null; }
-      };
-      const [lv4, lv6, nv6] = await Promise.all([
+    if (family === 'systemMedium') {
+      // ---- 中号 (v6): IPPure 主数据 + 本地/节点 IP + 风险 6 项; 不测 AI/流媒体 (已从中号拿掉) ----
+      const [ipp, lv4, lv6, nv6] = await Promise.all([
+        (async () => {
+          const r = await ctx.http.get('https://my.ippure.com/v1/info', httpOpts(8000));
+          if (!r || r.status < 200 || r.status >= 300) throw new Error('IPPure HTTP ' + (r && r.status));
+          const d = await r.json();
+          if (!d || !d.ip) throw new Error('IPPure 为空');
+          return d;
+        })(),
         ipTxt('https://api.ipify.org', true),
         ipTxt('https://api64.ipify.org', true),
         ipTxt('https://api64.ipify.org', false),
       ]);
+      // Net.Coffee /api/iprisk/<节点IP>: 先拿 (trust_score + abuser_score), 供风险项复用
+      // (先拿再传给 checkRisk, 避免 ipapi 项和 Net.Coffee 项里各调一次、还可能抢跑)
+      let netcoffee = null;
+      try {
+        const r = await ctx.http.get('https://ip.net.coffee/api/iprisk/' + encodeURIComponent(ipp.ip), httpOpts(6000));
+        netcoffee = r ? await r.json() : null;
+      } catch (e) { netcoffee = null; }
       localV4 = lv4;
       // api64 没 IPv6 时会回 IPv4, 只有带 : 的才是真 IPv6
       localV6 = lv6 && lv6.includes(':') ? lv6 : null;
-      const repIsV6 = rep.ip.includes(':');
-      nodeV4 = repIsV6 ? null : rep.ip;
-      nodeV6 = repIsV6 ? rep.ip : (nv6 && nv6.includes(':') ? nv6 : null);
+      const ippIsV6 = ipp.ip.includes(':');
+      nodeV4 = ippIsV6 ? null : ipp.ip;
+      nodeV6 = ippIsV6 ? ipp.ip : (nv6 && nv6.includes(':') ? nv6 : null);
+      ippFraud = (typeof ipp.fraudScore === 'number') ? Math.round(ipp.fraudScore) : null;
+      // 归一化成和 ipx 报告同形的对象, 供下面共用显示变量 (health/network/categories 为空, 中号不用)
+      report = {
+        ip: ipp.ip,
+        asn: ipp.asn || null,
+        org: ipp.asOrganization || ipp.isp || '',
+        location: { country: ipp.countryCode || '', city: ipp.city || '' },
+        native: { verdict: ipp.isResidential === true ? 'native' : (ipp.isResidential === false ? 'hosting' : 'unknown') },
+        type: { verdict: ipp.isResidential === true ? 'residential' : (ipp.isResidential === false ? 'hosting' : 'unknown') },
+        health: null, network: null, categories: [],
+        generatedAt: now.toISOString(),
+      };
+      // 风险 6 项: IPPure 用主数据里的 fraudScore (不再重复调), Net.Coffee 用刚拿到的 trust_score,
+      // ipapi 的 abuser_score 也复用 Net.Coffee 的 (ipapi.is 匿名接口不给了), 其余 3 项照常调接口
+      risk = await checkRisk(ipp.ip, ippFraud, netcoffee);
+      ai = []; stream = [];
+      try { ctx.storage.setJSON('ip-health-medium', { at: now.toISOString(), report, risk, ippFraud, netcoffee, ips: { localV4, localV6, nodeV4, nodeV6 } }); } catch (e) {}
+    } else {
+      // ---- 大号/小号/锁屏: 保持 ipx.al ----
+      const url = fixedIp
+        ? 'https://ipx.al/api/report/' + encodeURIComponent(fixedIp)
+        : 'https://ipx.al/api/report/self';
+      const [rep, aiRes, ex] = await Promise.all([
+        (async () => {
+          const r = await ctx.http.get(url, httpOpts(15000));
+          if (!r || r.status < 200 || r.status >= 300) throw new Error('HTTP ' + (r && r.status));
+          const d = await r.json();
+          if (!d || !d.ip || !d.health) throw new Error('报告为空');
+          return d;
+        })(),
+        checkAI(),
+        traceOne('https://www.cloudflare.com/cdn-cgi/trace'),
+      ]);
+      report = rep;
+      ai = aiRes;
+      // Gemini 是按地区推断的: ipinfo 没取到时, 用报告里的出口国家推断 (和网页版一个意思)
+      const gem = (ai || []).find((x) => x.name === 'Gemini');
+      if (gem && gem.status === 'unknown') {
+        const cc2 = (rep.location && rep.location.country) || null;
+        if (cc2) { gem.status = (AI_BLOCKED.google || []).includes(cc2) ? 'inferred-blocked' : 'inferred-ok'; gem.loc = cc2; }
+      }
+      const exitLoc = (ex && ex.loc) || (rep.location && rep.location.country) || null;
+      stream = await checkStream(exitLoc);
+      try { ctx.storage.setJSON('ip-health-full', { at: now.toISOString(), report, ai, stream, risk }); } catch (e) {}
     }
-    try { ctx.storage.setJSON('ip-health-full', { at: now.toISOString(), report, ai, stream, risk, ips: { localV4, localV6, nodeV4, nodeV6 } }); } catch (e) {}
   } catch (e) {
     try {
-      const last = ctx.storage.getJSON('ip-health-full');
+      const key = family === 'systemMedium' ? 'ip-health-medium' : 'ip-health-full';
+      const last = ctx.storage.getJSON(key);
       if (last && last.report) {
         report = last.report; ai = last.ai || []; stream = last.stream || []; risk = last.risk || null;
+        ippFraud = (typeof last.ippFraud === 'number') ? last.ippFraud : null;
         const ips = last.ips || {};
         localV4 = ips.localV4 || null; localV6 = ips.localV6 || null; nodeV4 = ips.nodeV4 || null; nodeV6 = ips.nodeV6 || null;
         fromCache = true;
@@ -568,7 +633,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v4', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v6', 10, 'regular', '#888888'),
   ]);
 
   // ---- 锁屏 ----
@@ -608,29 +673,62 @@ export default async function (ctx) {
     };
   }
 
-  // 风险检测两列排 (左 3 项, 右 2 项), 每行 ●名字 …… 结果; AI/流媒体只留一行计数, 详细点点在大号里看
-  // risk 为空 (比如旧缓存里没有) 时 5 项都显示“未检测”, 不编分数
+  // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
+  // risk 为空 (比如旧缓存里没有) 时 6 项都显示“未检测”, 不编分数
   const riskRows = (risk || {
     ippure: { label: 'IPPure', text: '未检测', color: GRAY },
     ipapi: { label: 'ipapi', text: '未检测', color: GRAY },
     ip2location: { label: 'IP2Location', text: '未检测', color: GRAY },
     dbip: { label: 'DB-IP', text: '未检测', color: GRAY },
     ipregistry: { label: 'ipregistry', text: '未检测', color: GRAY },
+    netcoffee: { label: 'Net.Coffee', text: '未检测', color: GRAY },
   });
-  const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.dbip, riskRows.ipregistry];
-  // ---- 主屏幕中 (v2): 地点行 + IP/分数徽章 + 本地/节点 IP + 风险检测 5 项 + 底部 ----
-  // v2 改版: 中号太挤, 上一版内容超高约 37pt, Egern 把“风险检测”叠到信息行上了。
-  // 收紧办法 (照 mickeu 的紧凑排版): 分数条和刻度只留大号, 中号只留徽章; 各行字号/行距收紧,
-  // 整体 padding 12->10、gap 3->2, 风险行距 2->1。
-  // 本地 IP 显式 policy: 'DIRECT' 直连测 (不走代理), 节点 IP 是报告里的出口 IP + 走代理测的 IPv6。
-  const scorePill = {
+  const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.dbip, riskRows.ipregistry, riskRows.netcoffee];
+  // ---- 主屏幕中 (v6): 地点行 + IP/风险徽章 + 本地/节点 IP + 风险检测 6 项 + 底部 ----
+  // v6 改版: 风险加第 6 项 Net.Coffee (ip.net.coffee/claude, Claude 信任分 trust_score);
+  // ipapi 的 abuser_score 复用 Net.Coffee 的 (ipapi.is 匿名接口不给了);
+  // 主数据源 IPPure (不用 ipx.al); AI/流媒体计数从中号拿掉;
+  // 本地/节点 IP 每行前面一个 v4/v6 图标, 不再显示“本地/节点”文字;
+  // 右上角徽章改成 6 项风险里最严重的一项 (不用 ipx 分数)。
+  // 中号信息行只拼非空项 (IPPure 没给人类流量, 原生为空时不留双分隔符)
+  const infoParts = [];
+  if (asn) infoParts.push(asn);
+  if (org) infoParts.push(org);
+  if (nativeLabel) infoParts.push(nativeLabel);
+  if (typeLabel && typeLabel !== '未知类型') infoParts.push(typeLabel);
+  if (humanPct) infoParts.push('人类 ' + humanPct);
+  const infoLine = infoParts.join(' · ');
+  // 6 项风险里最严重的一项 (绿 0 < 黄 1 < 橙 2 < 红 3, 未检测 -1 不参与)
+  function worstRisk(r) {
+    const items = r ? [r.ippure, r.ipapi, r.ip2location, r.dbip, r.ipregistry, r.netcoffee] : [];
+    let best = { text: '未检测', color: GRAY, sev: -1 };
+    for (const it of items) {
+      if (!it) continue;
+      let sev = -1;
+      if (it.color === GREEN) sev = 0;
+      else if (it.color === YELLOW) sev = 1;
+      else if (it.color === '#FF6B00') sev = 2;
+      else if (it.color === RED) sev = 3;
+      if (sev > best.sev) best = { text: it.text, color: it.color, sev };
+    }
+    return best;
+  }
+  const worst = worstRisk(risk);
+  const riskPill = {
     type: 'stack', direction: 'row', alignItems: 'center',
-    backgroundColor: scoreColor(score), borderRadius: 'auto', padding: [1, 5],
-    children: [txt(score + '分 ' + grade, 11, 'bold', '#FFFFFF')],
+    backgroundColor: worst.color, borderRadius: 'auto', padding: [1, 5],
+    children: [txt(worst.text, 11, 'bold', '#FFFFFF')],
   };
-  // IP 地址行: 有就显示 (按 IP 打码设置遮), 没有显示 emptyText; IPv6 长, 允许缩到 0.6
-  function ipLine(v, emptyText) {
-    return txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 });
+  // IP 地址行 (v5 改: 不要“本地/节点”文字, 每行前面一个 v4/v6 图标):
+  // [4.circle.fill] + IPv4, [6.circle.fill] + IPv6; 没有显示 emptyText; IPv6 长, 允许缩到 0.6
+  function ipRow(v, isV6, emptyText) {
+    return {
+      type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
+      children: [
+        { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: ICON_BLUE, width: 10, height: 10 },
+        txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 }),
+      ],
+    };
   }
   const mediumKids = [
     placeRow,
@@ -639,27 +737,25 @@ export default async function (ctx) {
       children: [
         Object.assign(col([
           txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }),
-          txt((asn ? asn + ' ' : '') + org + ' · ' + nativeLabel + ' · ' + typeLabel + (humanPct ? ' · 人类 ' + humanPct : ''), 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }),
+          txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }),
         ], 1), { flex: 1 }),
-        row([spacer(), scorePill]),
+        row([spacer(), riskPill]),
       ],
     },
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
         Object.assign(col([
-          iconLabelRow('house.fill', '本地'),
-          ipLine(localV4, '—'),
-          ipLine(localV6, '无 IPv6'),
+          ipRow(localV4, false, '—'),
+          ipRow(localV6, true, '无 IPv6'),
         ], 1), { flex: 1 }),
         Object.assign(col([
-          iconLabelRow('network', '节点'),
-          ipLine(nodeV4, '—'),
-          ipLine(nodeV6, '无 IPv6'),
+          ipRow(nodeV4, false, '—'),
+          ipRow(nodeV6, true, '无 IPv6'),
         ], 1), { flex: 1 }),
       ],
     },
-    row([txt('风险检测', 11, 'semibold', GRAY), spacer(), txt('AI ' + aiOk + '/' + AI_SERVICES.length + ' · 流媒体 ' + streamOk + '/' + STREAM_SERVICES.length, 11, 'semibold', undefined)]),
+    row([txt('风险检测', 11, 'semibold', GRAY)]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
@@ -705,7 +801,7 @@ export default async function (ctx) {
   const bigKids = [
     row([
       txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v4', 10, 'regular', '#888888'),
+      txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v6', 10, 'regular', '#888888'),
     ], 4),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
