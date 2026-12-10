@@ -1,11 +1,12 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v17
+// IP 健康小组件 · Egern 通用脚本 (generic) v18
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
-// v17 (2026-12-10 中午): ① 上面“美国 · IP · AS”装进一个大的椭圆形方框
-// (灰底圆角卡片, 圆角 14, 里面是地点行 + IP/信息行); ② 右边“机房”徽章也改
-// 成椭圆 pill (和下面风险结果一样的椭圆配色, 不再是实色底白字); ③ 下面
-// 本地/节点 IPv4/IPv6 四行都加上椭圆形框 (灰底椭圆 pill, 图标 + IP)。
-// 排序没动。v16 的透明底 + 风险结果椭圆 pill 保留。
+// v18 (2026-12-10 中午): v17 传上去后获取不到了 — 查了, GitHub 上 v17 文件
+// 在、语法没问题, 所以是 v17 的大框结构把 Egern 画坏了 (和大号 v61 的外框
+// 包法一样: 内容包进一层带底色的 stack, Egern 没画出来)。
+// v18 撤掉 v17 的大框, 顶部回到 v16 的结构 (地点行 + IP/信息行直接放,
+// 不包卡片)。保留: 透明底、风险结果椭圆 pill、IP 四行椭圆 pill、右边机房
+// 徽章椭圆 pill。如果 v18 还是获取不到, 就回 v15 (最后确认能跑的版本)。
 // 数据来源 (不走 ipx 报告接口):
 //   主数据: IPPure https://my.ippure.com/v1/info (走代理一次拿到
 //           节点 IP + 国家/城市 + ASN/运营商 + 原生住宅/商业机房 + fraudScore)
@@ -420,7 +421,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v17', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v18', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -484,30 +485,23 @@ export default async function (ctx) {
       ],
     };
   }
-  // 上面“美国 · IP · AS”装进一个大的椭圆形方框 (v17): 地点行 + IP/信息行
-  // (含右边机房徽章) 一起包进灰底圆角卡片, 圆角 14
-  const topBox = {
-    type: 'stack', direction: 'column', alignItems: 'stretch', gap: 2,
-    backgroundColor: TOPBOX_BG, borderRadius: 14, padding: [6, 10],
-    children: [
-      placeRow,
-      {
-        type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
-        children: [
-          // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
-          // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
-          // 和 v7 修 ipRow 一个道理)
-          Object.assign(col([
-            row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
-            row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
-          ], 1), { flex: 1 }),
-          row([spacer(), riskPill]),
-        ],
-      },
-    ],
-  };
+  // 上面“美国 · IP · AS”不包大框了 (v18: v17 的大框把 Egern 画坏了, 撤掉,
+  // 回到 v16 的结构: 地点行 + IP/信息行直接放)。右边机房徽章椭圆 pill 保留。
   const mediumKids = [
-    topBox,
+    placeRow,
+    {
+      type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
+      children: [
+        // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
+        // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
+        // 和 v7 修 ipRow 一个道理)
+        Object.assign(col([
+          row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
+          row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
+        ], 1), { flex: 1 }),
+        row([spacer(), riskPill]),
+      ],
+    },
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
