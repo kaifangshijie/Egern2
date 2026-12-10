@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v21
+// IP 健康小组件 · Egern 通用脚本 (generic) v22
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -414,7 +414,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v21', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v22', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -518,5 +518,5 @@ export default async function (ctx) {
   ];
   // 中组件专用: 不管加到哪个尺寸, 都显示中号布局
   // v16: 边框取消 — 底色透明 (#00000000, 8 位 hex 透明), 不再是深灰卡片
-  return { type: 'widget', padding: 10, gap: 2, refreshAfter, backgroundColor: '#00000000', children: mediumKids };
+  return { type: 'widget', padding: [12, 10, 10, 10], gap: 2, refreshAfter, backgroundColor: '#00000000', children: mediumKids };
 }
