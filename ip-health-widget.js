@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v22
+// IP 健康小组件 · Egern 通用脚本 (generic) v27
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -112,10 +112,10 @@ export default async function (ctx) {
     const undetected = { text: '未检测', color: GRAY };
     const out = {
       ippure: { label: 'IPPure', ...undetected },
-      ipapi: { label: 'ipapi', ...undetected },
+      ipapi: { label: 'IPApi', ...undetected },
       ip2location: { label: 'IP2Location', ...undetected },
       hproxy: { label: 'HProxy', ...undetected },
-      ipregistry: { label: 'ipregistry', ...undetected },
+      ipregistry: { label: 'IPRegistry', ...undetected },
       netcoffee: { label: 'Net.Coffee', ...undetected },
     };
     const jobs = [];
@@ -154,7 +154,7 @@ export default async function (ctx) {
             const pct = Math.round(Number(m[1]) * 10000) / 100 + '%';
             const lv = m[2].trim();
             const high = /High/i.test(lv);
-            out.ipapi = { label: 'ipapi', text: lv + ' (' + pct + ')', color: high ? '#FF6B00' : /Elevated/i.test(lv) ? YELLOW : GREEN };
+            out.ipapi = { label: 'IPApi', text: lv + ' (' + pct + ')', color: high ? '#FF6B00' : /Elevated/i.test(lv) ? YELLOW : GREEN };
           }
         }
       } catch (e) {}
@@ -198,19 +198,19 @@ export default async function (ctx) {
         const j = r ? await r.json() : null;
         const s = j && j.security;
         if (s) {
-          if (s.is_threat || s.is_abuser || s.is_attacker) out.ipregistry = { label: 'ipregistry', text: '威胁', color: RED };
-          else if (s.is_tor) out.ipregistry = { label: 'ipregistry', text: 'Tor', color: RED };
-          else if (s.is_proxy || s.is_vpn) out.ipregistry = { label: 'ipregistry', text: s.is_vpn ? 'VPN' : '代理', color: YELLOW };
-          else out.ipregistry = { label: 'ipregistry', text: '低危', color: GREEN };
+          if (s.is_threat || s.is_abuser || s.is_attacker) out.ipregistry = { label: 'IPRegistry', text: '威胁', color: RED };
+          else if (s.is_tor) out.ipregistry = { label: 'IPRegistry', text: 'Tor', color: RED };
+          else if (s.is_proxy || s.is_vpn) out.ipregistry = { label: 'IPRegistry', text: s.is_vpn ? 'VPN' : '代理', color: YELLOW };
+          else out.ipregistry = { label: 'IPRegistry', text: '低危', color: GREEN };
           return;
         }
       } catch (e) {}
       // ipregistry 没拿到, 用 Net.Coffee 的标志兜底
       const nc = netcoffee;
-      if (nc && (nc.is_threat || nc.is_abuser || nc.is_attacker)) out.ipregistry = { label: 'ipregistry', text: '威胁', color: RED };
-      else if (nc && nc.is_tor) out.ipregistry = { label: 'ipregistry', text: 'Tor', color: RED };
-      else if (nc && (nc.is_proxy || nc.is_vpn)) out.ipregistry = { label: 'ipregistry', text: nc.is_vpn ? 'VPN' : '代理', color: YELLOW };
-      else if (nc) out.ipregistry = { label: 'ipregistry', text: '低危', color: GREEN };
+      if (nc && (nc.is_threat || nc.is_abuser || nc.is_attacker)) out.ipregistry = { label: 'IPRegistry', text: '威胁', color: RED };
+      else if (nc && nc.is_tor) out.ipregistry = { label: 'IPRegistry', text: 'Tor', color: RED };
+      else if (nc && (nc.is_proxy || nc.is_vpn)) out.ipregistry = { label: 'IPRegistry', text: nc.is_vpn ? 'VPN' : '代理', color: YELLOW };
+      else if (nc) out.ipregistry = { label: 'IPRegistry', text: '低危', color: GREEN };
     })());
     // Net.Coffee (ip.net.coffee/claude): /api/iprisk/<IP> 返回 Claude 信任分 trust_score (0-100, 越高越可信)
     // 和 VPN/代理/Tor/爬虫/滥用标志。站内标准: 70+ 可放心, 50-70 偶有风控, 50 以下高概率触发验证/封禁。
@@ -414,17 +414,17 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v22', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v27', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
   // risk 为空 (比如旧缓存里没有) 时 6 项都显示“未检测”, 不编分数
   const riskRows = (risk || {
     ippure: { label: 'IPPure', text: '未检测', color: GRAY },
-    ipapi: { label: 'ipapi', text: '未检测', color: GRAY },
+    ipapi: { label: 'IPApi', text: '未检测', color: GRAY },
     ip2location: { label: 'IP2Location', text: '未检测', color: GRAY },
     hproxy: { label: 'HProxy', text: '未检测', color: GRAY },
-    ipregistry: { label: 'ipregistry', text: '未检测', color: GRAY },
+    ipregistry: { label: 'IPRegistry', text: '未检测', color: GRAY },
     netcoffee: { label: 'Net.Coffee', text: '未检测', color: GRAY },
   });
   const riskList = [riskRows.ippure, riskRows.ipapi, riskRows.ip2location, riskRows.hproxy, riskRows.ipregistry, riskRows.netcoffee];
@@ -518,5 +518,5 @@ export default async function (ctx) {
   ];
   // 中组件专用: 不管加到哪个尺寸, 都显示中号布局
   // v16: 边框取消 — 底色透明 (#00000000, 8 位 hex 透明), 不再是深灰卡片
-  return { type: 'widget', padding: [12, 10, 10, 10], gap: 2, refreshAfter, backgroundColor: '#00000000', children: mediumKids };
+  return { type: 'widget', padding: [14, 10, 10, 10], gap: 2, refreshAfter, backgroundColor: '#00000000', children: mediumKids };
 }
