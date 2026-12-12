@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v36
+// IP 健康小组件 · Egern 通用脚本 (generic) v37
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -253,10 +253,11 @@ export default async function (ctx) {
   // 灰(未检测): 浅底 #E5E5EA/字 #666666, 深底 #3A3A40/字 #AAAAAA
   // 橙 #FF6B00 (IPPure 高危 / Net.Coffee 高危) 并到黄椭圆 (昨晚只有绿黄红三色)
   function ovalColors(color) {
-    if (color === GREEN) return { bg: { light: '#D9F2E3', dark: '#234A2E' }, fg: { light: '#1E7A34', dark: '#34C759' } };
-    if (color === RED) return { bg: { light: '#FADBD8', dark: '#4A2320' }, fg: { light: '#C62828', dark: '#FF3B30' } };
-    if (color === GRAY) return { bg: { light: '#E5E5EA', dark: '#3A3A40' }, fg: { light: '#666666', dark: '#AAAAAA' } };
-    return { bg: { light: '#FEF3C7', dark: '#4A3A1E' }, fg: { light: '#B45309', dark: '#FF9500' } };
+    // v37: 中号椭圆全实心, 白字
+    if (color === GREEN) return { bg: GREEN, fg: '#FFFFFF' };
+    if (color === RED) return { bg: RED, fg: '#FFFFFF' };
+    if (color === GRAY) return { bg: '#8E8E93', fg: '#FFFFFF' };
+    return { bg: color, fg: '#FFFFFF' };
   }
   // 一行风险检测: 盾牌图标 + 名字 …… 结果(椭圆 pill, v16 改: 原来是纯色文字)
   function riskRow(r) {
@@ -414,7 +415,7 @@ export default async function (ctx) {
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
     txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v36', 10, 'regular', '#888888'),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v37', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -462,7 +463,7 @@ export default async function (ctx) {
   // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
   // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
   function ipRow(v, isV6, emptyText) {
-    // v36: 椭圆形底, 读到绿色, 读不到灰色
+    // v37: 椭圆形底, 读到绿色, 读不到灰色
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
       children: [
@@ -481,7 +482,7 @@ export default async function (ctx) {
   }
   const mediumKids = [
     placeRow,
-    // v36: 徽章放进 IP 同一行, 和 IP 对齐
+    // v37: 徽章放进 IP 同一行, 和 IP 对齐
     row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), ...(ipSuffix ? [txt(ipSuffix, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.6 })] : []), spacer(), riskPill]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
