@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v27
+// IP 健康小组件 · Egern 通用脚本 (generic) v30
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -413,8 +413,8 @@ export default async function (ctx) {
 
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
-    txt(flag(cc) + ' ' + place, 15, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v27', 10, 'regular', '#888888'),
+    txt(flag(cc) + ' ' + place, 16, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v30', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -435,13 +435,8 @@ export default async function (ctx) {
   // 本地/节点 IP 每行前面一个 v4/v6 图标, 不再显示“本地/节点”文字;
   // 右上角徽章改成 6 项风险里最严重的一项 (不用 ipx 分数)。
   // 中号信息行只拼非空项 (IPPure 没给人类流量, 原生为空时不留双分隔符)
-  const infoParts = [];
-  if (asn) infoParts.push(asn);
-  if (org) infoParts.push(org);
-  if (nativeLabel) infoParts.push(nativeLabel);
-  if (typeLabel && typeLabel !== '未知类型') infoParts.push(typeLabel);
-  if (humanPct) infoParts.push('人类 ' + humanPct);
-  const infoLine = infoParts.join(' · ');
+  const orgShort = org ? String(org).split(/\s+/)[0] : '';
+  const ipSuffix = [asn, orgShort, (typeLabel && typeLabel !== '未知类型') ? typeLabel : '', nativeLabel, humanPct ? '人类 ' + humanPct : ''].filter(Boolean).join(' · ');
   // 6 项风险里最严重的一项 (绿 0 < 黄 1 < 橙 2 < 红 3, 未检测 -1 不参与)
   function worstRisk(r) {
     const items = r ? [r.ippure, r.ipapi, r.ip2location, r.hproxy, r.ipregistry, r.netcoffee] : [];
@@ -467,30 +462,26 @@ export default async function (ctx) {
   // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
   // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
   function ipRow(v, isV6, emptyText) {
+    // v30: 椭圆形底, 读到绿色, 读不到灰色
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
       children: [
-        { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: ICON_BLUE, width: 10, height: 10 },
-        txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', v ? undefined : GRAY, { maxLines: 1, minScale: 0.6 }),
+        {
+          type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
+          backgroundColor: v ? GREEN : '#8E8E93', borderRadius: 10, padding: [2, 7],
+          children: [
+            { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: '#FFFFFF', width: 10, height: 10 },
+            txt(v ? mask(v) : (emptyText || '—'), 11, 'regular', '#FFFFFF', { maxLines: 1, minScale: 0.6 }),
+          ],
+        },
         spacer(),
       ],
     };
   }
   const mediumKids = [
     placeRow,
-    {
-      type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
-      children: [
-        // IP 和信息行各包一层 row + 末尾 spacer, 撑满列宽贴左 (v12 修:
-        // 直接放 col 里的 txt 会被 Egern 在列里居中, 看着比地点行和下面 IP 行缩进;
-        // 和 v7 修 ipRow 一个道理)
-        Object.assign(col([
-          row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), spacer()]),
-          row([txt(infoLine, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.7 }), spacer()]),
-        ], 1), { flex: 1 }),
-        row([spacer(), riskPill, spacer(10)], 0),
-      ],
-    },
+    // v30: 徽章放进 IP 同一行, 和 IP 对齐
+    row([txt(ipShown, 18, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), ...(ipSuffix ? [txt(ipSuffix, 11, 'regular', GRAY, { maxLines: 1, minScale: 0.6 })] : []), spacer(), riskPill]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
@@ -504,7 +495,7 @@ export default async function (ctx) {
         ], 1), { flex: 1 }),
       ],
     },
-    row([txt('风险检测', 11, 'semibold', GRAY)]),
+    row([txt('风险检测', 12, 'semibold', GRAY)]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
       children: [
