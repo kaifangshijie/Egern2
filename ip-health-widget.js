@@ -1,4 +1,4 @@
-// IP 健康小组件 · Egern 通用脚本 (generic) v31
+// IP 健康小组件 · Egern 通用脚本 (generic) v33
 // 中组件专用 (新库 kaifangshijie/Egern2, 从 v9 继续)。
 // 只做中号: 不管加到哪个尺寸, 都显示中号布局。大号在老库 kaifangshijie/Egern, 不在这里。
 // v20 (2026-12-10 中午): 上面机房徽章太靠右了, 往左移 10pt — 徽章右边加一个
@@ -413,8 +413,8 @@ export default async function (ctx) {
 
   // 中号右上角: 更新时间 + 版本号 (v4 改: 原来是 date 元素显示“21秒”这种相对时间, 改成和大号一样的静态文字)
   const placeRow = row([
-    txt(flag(cc) + ' ' + place, 16, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
-    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v31', 10, 'regular', '#888888'),
+    txt(flag(cc) + ' ' + place, 14, 'semibold', undefined, { flex: 1, maxLines: 1, minScale: 0.8 }),
+    txt('更新 ' + fmtUpdate(fetchedAt) + (fromCache ? ' · 缓存' : '') + ' · v33', 10, 'regular', '#888888'),
   ]);
 
   // 风险检测两列排 (左 3 项, 右 3 项), 每行盾牌图标 + 名字 …… 结果
@@ -462,25 +462,26 @@ export default async function (ctx) {
   // v6 的问题: 行里没 spacer, 行宽只按内容算, Egern 会把窄行在列里居中, 导致左列缩进、
   // 两列中间空一大块, 看着“排不对齐”。riskRow 里有 spacer 所以风险区是贴左的。)
   function ipRow(v, isV6, emptyText) {
-    // v31: 椭圆形底, 读到绿色, 读不到灰色
+    // v33: 椭圆形底, 读到绿色, 读不到灰色
     return {
       type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
       children: [
-        {
+        Object.assign({
           type: 'stack', direction: 'row', alignItems: 'center', gap: 4,
-          backgroundColor: v ? GREEN : '#8E8E93', borderRadius: 10, padding: [1, 6],
+          backgroundColor: v ? GREEN : '#8E8E93', borderRadius: 10, padding: [1, 5],
           children: [
-            { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: '#FFFFFF', width: 10, height: 10 },
-            txt(v ? mask(v) : (emptyText || '—'), 10, 'regular', '#FFFFFF', { maxLines: 1, minScale: 0.6 }),
+            { type: 'image', src: 'sf-symbol:' + (isV6 ? '6.circle.fill' : '4.circle.fill'), color: '#FFFFFF', width: 9, height: 9 },
+            txt(v ? mask(v) : (emptyText || '—'), 9.5, 'regular', '#FFFFFF', { maxLines: 1, minScale: 0.6 }),
+            spacer(),
           ],
-        },
+        }, (maskIp || !v) ? { width: 118 } : {}),
         spacer(),
       ],
     };
   }
   const mediumKids = [
     placeRow,
-    // v31: 徽章放进 IP 同一行, 和 IP 对齐
+    // v33: 徽章放进 IP 同一行, 和 IP 对齐
     row([txt(ipShown, 17, 'bold', undefined, { maxLines: 1, minScale: 0.7 }), ...(ipSuffix ? [txt(ipSuffix, 10, 'regular', GRAY, { maxLines: 1, minScale: 0.6 })] : []), spacer(), riskPill]),
     {
       type: 'stack', direction: 'row', alignItems: 'start', gap: 12,
